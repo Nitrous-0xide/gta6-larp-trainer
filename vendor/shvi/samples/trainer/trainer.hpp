@@ -386,7 +386,7 @@ public:
                                       "player.abilityreset", "player.abilityoff", "player.accuracy"}},
             {C::Player, "Movement", {"player.moverate", "player.fastrun", "player.autowalk", "player.jump", "player.launch", "player.freeze",
                                      "player.nogravity", "player.nocollision"}},
-            {C::Player, "Appearance", {"player.invisible", "player.alpha", "player.model", "player.mandy", "player.vicky", "player.lucia", "player.sweat", "player.clean", "player.extinguish"}},
+            {C::Player, "Appearance", {"player.invisible", "player.alpha", "player.model", "player.mandy", "player.vicky", "player.lucia", "player.shirtless", "player.sweat", "player.clean", "player.extinguish"}},
             {C::Player, "Story", {"player.bringsecond", "player.switchchar", "player.stoptasks", "player.skipfail"}},
             {C::Weapons, "Ammo", {"weapon.infclip", "weapon.refill", "weapon.autorefill", "weapon.fillclip", "weapon.ammotype",
                                   "weapon.setammo", "weapon.removeammo"}},
@@ -1651,6 +1651,36 @@ private:
             if (Feature* f = Find(id))
                 f->checked = "2026-12-07: spawned the model and took the player over with the title's player-becomes";
 
+        // Shirtless. Jason's Gone Fishing 02 outfit (0x88E30CA0) is the game's own shirtless look
+        // (cargo cutoffs, no top). Lucia has no shirtless story outfit; the Nudist saved outfit
+        // (slot 0xE251A9C6) is her undressed look. _GET_PERSCHAR_OUTFIT remembers the previous
+        // outfit so the toggle can put it back.
+        Toggle(C::Player, "player.shirtless", "Shirtless (remove upper-body clothing)",
+               {"_SET_PERSCHAR_OUTFIT", "_GET_PERSCHAR_OUTFIT", "VI_GET_PLAYER_CHARACTER_HASH", "GET_PLAYER_INDEX"}, Hold::None,
+               [this](Ctx&, Feature& f) {
+                   const std::uint32_t ch = static_cast<std::uint32_t>(A::VI_GET_PLAYER_CHARACTER_HASH(A::GET_PLAYER_INDEX()));
+                   const int who = ch == 0x072B3FF4u ? 0 : ch == 0xD058819Fu ? 1 : -1;
+                   if (who < 0) {
+                       Log("trainer: shirtless: unknown story character");
+                       f.on = false;
+                       return;
+                   }
+                   if (f.on) {
+                       if (!shirtlessOn_[who]) {
+                           shirtlessPrev_[who] = static_cast<std::uint32_t>(A::_GET_PERSCHAR_OUTFIT(ch));
+                           shirtlessOn_[who] = true;
+                       }
+                       const std::uint32_t outfit = who == 0 ? 0x88E30CA0u : 0xE251A9C6u;
+                       A::_SET_PERSCHAR_OUTFIT(ch, outfit);
+                       Log(who == 0 ? "trainer: Jason shirtless" : "trainer: Lucia undressed (Nudist outfit)");
+                   } else if (shirtlessOn_[who]) {
+                       A::_SET_PERSCHAR_OUTFIT(ch, shirtlessPrev_[who]);
+                       shirtlessOn_[who] = false;
+                       Log("trainer: previous outfit restored");
+                   }
+               })
+            .guess = true;
+
         Toggle(C::Player, "player.breath", "Unlimited breath underwater", {"SET_PED_MAX_TIME_UNDERWATER", "SET_PED_MAX_TIME_IN_WATER"}, Hold::Interval,
                [](Ctx& c, Feature& f) {
                    // seconds; scripts pass values of this order to lift the limit. Off restores a short default.
@@ -2736,6 +2766,9 @@ private:
     Ref becomePrevious_{};
     ModelKey becomeModel_ = 0;
     std::uint32_t becomeSince_ = 0;
+    // Shirtless toggle: previous outfit by character (0 Jason, 1 Lucia).
+    std::uint32_t shirtlessPrev_[2] = {0, 0};
+    bool shirtlessOn_[2] = {false, false};
     void StartBecomeModel(const char* name) {
         if (becomePending_) {
             Log("trainer: a model takeover is already being prepared");

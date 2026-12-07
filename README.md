@@ -138,6 +138,21 @@ the fail screen. Choose **Skip Checkpoint** there. Repeat per prologue section. 
 faster than replaying the section, but it is not a one-click whole-prologue skip — the
 game doesn’t expose one.
 
+## Shirtless / upper-body clothing
+
+`Player → Appearance → Shirtless (remove upper-body clothing)` is a toggle. It uses the
+title's persistent-character outfit native:
+
+- **Jason** gets his own `Gone Fishing 02` outfit (`0x88E30CA0`), which is the game's
+  shirtless look with cargo cutoffs.
+- **Lucia** gets the `Nudist` outfit (`0xE251A9C6`), because this build has no
+  upper-body-only female outfit; that one undresses her fully (anatomy stays covered).
+- Toggling off restores the outfit that was worn before.
+
+The outfit native is a guide name, so the action is experimental. Story/mission scripts
+can re-dress the player after it runs; use it in free roam. The outfit IDs come from the
+game's own outfit data in Save Garage.
+
 ## Play as Mandy / Vicky
 
 `Player → Appearance → Play as Mandy (cs_mandy)` and `Play as Vicky (cs_vicki)` now work.
