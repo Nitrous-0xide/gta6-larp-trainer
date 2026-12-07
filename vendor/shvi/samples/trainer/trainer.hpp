@@ -1197,14 +1197,18 @@ private:
         OnOwnerTick([this, kind, radius, what](Ctx& c) {
             if (!Valid(c.ped)) return;
             int n = 0;
+            int skipped = 0;
             for (Ref e : Nearby(c, kind, radius, true)) {
+                // Killing/deleting mission entities (story characters, the intro scene, a mission
+                // vehicle) tears the mission scripts down and takes the game with it.
+                if (A::IS_ENTITY_A_MISSION_ENTITY(e)) { ++skipped; continue; }
                 A::SET_ENTITY_AS_MISSION_ENTITY(e, true, true);
                 if (kind == SHVI_ENTITY_PED) A::DELETE_PED(shvi_p2u(&e));  // takes the address of the reference and clears it
                 else A::DELETE_VEHICLE(shvi_p2u(&e));
                 ++n;
             }
             char b[96];
-            std::snprintf(b, sizeof(b), "trainer: asked to delete %d %s within %.0f m", n, what, radius);
+            std::snprintf(b, sizeof(b), "trainer: asked to delete %d %s within %.0f m (%d mission entities skipped)", n, what, radius, skipped);
             Log(b);
         });
     }
@@ -2224,28 +2228,54 @@ private:
             // (runs 33, 52). 0x0B5C0583 is the mask shipped scripts pass most often (44 of 150 literal call sites).
             A::CLEAR_AREA(A::GET_ENTITY_COORDS(c.ped, true), Find("world.radius")->f, 0x0B5C0583);
         });  // confirmed in game with this mask (run 54: 4 vehicles within 80 m -> 0); what each bit clears is not known
-        Action(C::World, "world.killpeds", "Kill nearby pedestrians", {"SET_ENTITY_HEALTH", "GET_ENTITY_COORDS"}, [this, none](Ctx& c, Feature&) {
-            for (const Ref& p : Nearby(c, SHVI_ENTITY_PED, Find("world.radius")->f, true)) A::SET_ENTITY_HEALTH(p, 0, none, false, false);
-        });
+        Action(C::World, "world.killpeds", "Kill nearby pedestrians (ambient only)",
+               {"SET_ENTITY_HEALTH", "GET_ENTITY_COORDS", "IS_ENTITY_A_MISSION_ENTITY", "IS_PED_A_PLAYER"}, [this, none](Ctx& c, Feature&) {
+                   int killed = 0, skipped = 0;
+                   for (const Ref& p : Nearby(c, SHVI_ENTITY_PED, Find("world.radius")->f, true)) {
+                       // Story/mission peds are off limits: killing one in the intro scene crashed the
+                       // title on 2026-12-07 (SET_ENTITY_HEALTH at the selection).
+                       if (A::IS_PED_A_PLAYER(p) || A::IS_ENTITY_A_MISSION_ENTITY(p)) { ++skipped; continue; }
+                       A::SET_ENTITY_HEALTH(p, 0, none, false, false);
+                       ++killed;
+                   }
+                   char b[128];
+                   std::snprintf(b, sizeof(b), "trainer: killed %d ambient pedestrians, skipped %d mission/player", killed, skipped);
+                   Log(b);
+               });
         // Deleting takes the address of a 16-byte reference and clears it (0x144AB70F0). The player's own
         // vehicle was not removed in run 55; these work on the entities around the player instead.
         // Run 56: the vehicles stayed and the ped delete faulted 56 times and ended the game. Both came from calling
         // on a tick with no owning script (the faults left the native lock held). They wait for an owner tick now.
-        Action(C::World, "world.deletevehicles", "Delete nearby vehicles", {"DELETE_VEHICLE", "SET_ENTITY_AS_MISSION_ENTITY", "GET_ENTITY_COORDS"},
+        Action(C::World, "world.deletevehicles", "Delete nearby vehicles", {"DELETE_VEHICLE", "SET_ENTITY_AS_MISSION_ENTITY", "GET_ENTITY_COORDS", "IS_ENTITY_A_MISSION_ENTITY"},
                [this](Ctx&, Feature&) { DeleteNearby(SHVI_ENTITY_VEHICLE, "vehicles"); });
-        Action(C::World, "world.deletepeds", "Delete nearby pedestrians", {"DELETE_PED", "SET_ENTITY_AS_MISSION_ENTITY", "GET_ENTITY_COORDS"},
+        Action(C::World, "world.deletepeds", "Delete nearby pedestrians", {"DELETE_PED", "SET_ENTITY_AS_MISSION_ENTITY", "GET_ENTITY_COORDS", "IS_ENTITY_A_MISSION_ENTITY"},
                [this](Ctx&, Feature&) { DeleteNearby(SHVI_ENTITY_PED, "pedestrians"); });
-        Action(C::World, "world.freezepeds", "Stop nearby pedestrians", {"CLEAR_PED_TASKS_IMMEDIATELY", "GET_ENTITY_COORDS"}, [this](Ctx& c, Feature&) {
-            for (const Ref& p : Nearby(c, SHVI_ENTITY_PED, Find("world.radius")->f, true)) A::CLEAR_PED_TASKS_IMMEDIATELY(p, false, false);
-        });
-        Action(C::World, "world.explodevehicles", "Explode nearby vehicles", {"EXPLODE_VEHICLE", "GET_ENTITY_COORDS"}, [this, none](Ctx& c, Feature&) {
-            for (const Ref& v : Nearby(c, SHVI_ENTITY_VEHICLE, Find("world.radius")->f, true)) A::EXPLODE_VEHICLE(v, true, false, none);
+        Action(C::World, "world.freezepeds", "Stop nearby pedestrians (ambient only)",
+               {"CLEAR_PED_TASKS_IMMEDIATELY", "GET_ENTITY_COORDS", "IS_ENTITY_A_MISSION_ENTITY", "IS_PED_A_PLAYER"}, [this](Ctx& c, Feature&) {
+                   int stopped = 0, skipped = 0;
+                   for (const Ref& p : Nearby(c, SHVI_ENTITY_PED, Find("world.radius")->f, true)) {
+                       if (A::IS_PED_A_PLAYER(p) || A::IS_ENTITY_A_MISSION_ENTITY(p)) { ++skipped; continue; }
+                       A::CLEAR_PED_TASKS_IMMEDIATELY(p, false, false);
+                       ++stopped;
+                   }
+                   char b[128];
+                   std::snprintf(b, sizeof(b), "trainer: stopped %d ambient pedestrians, skipped %d mission/player", stopped, skipped);
+                   Log(b);
+               });
+        Action(C::World, "world.explodevehicles", "Explode nearby vehicles", {"EXPLODE_VEHICLE", "GET_ENTITY_COORDS", "IS_ENTITY_A_MISSION_ENTITY"}, [this, none](Ctx& c, Feature&) {
+            for (const Ref& v : Nearby(c, SHVI_ENTITY_VEHICLE, Find("world.radius")->f, true)) {
+                if (A::IS_ENTITY_A_MISSION_ENTITY(v)) continue;
+                A::EXPLODE_VEHICLE(v, true, false, none);
+            }
         });
         Action(C::World, "world.repairvehicles", "Repair nearby vehicles", {"SET_VEHICLE_FIXED", "GET_ENTITY_COORDS"}, [this](Ctx& c, Feature&) {
             for (const Ref& v : Nearby(c, SHVI_ENTITY_VEHICLE, Find("world.radius")->f, false)) A::SET_VEHICLE_FIXED(v);
         });
-        Action(C::World, "world.launchvehicles", "Launch nearby vehicles", {"SET_ENTITY_VELOCITY", "GET_ENTITY_COORDS"}, [this](Ctx& c, Feature&) {
-            for (const Ref& v : Nearby(c, SHVI_ENTITY_VEHICLE, Find("world.radius")->f, true)) A::SET_ENTITY_VELOCITY(v, V(0, 0, 25.0f));
+        Action(C::World, "world.launchvehicles", "Launch nearby vehicles", {"SET_ENTITY_VELOCITY", "GET_ENTITY_COORDS", "IS_ENTITY_A_MISSION_ENTITY"}, [this](Ctx& c, Feature&) {
+            for (const Ref& v : Nearby(c, SHVI_ENTITY_VEHICLE, Find("world.radius")->f, true)) {
+                if (A::IS_ENTITY_A_MISSION_ENTITY(v)) continue;
+                A::SET_ENTITY_VELOCITY(v, V(0, 0, 25.0f));
+            }
         }).checked = "2026-12-06: parked vehicles rose 13 m in 0.6 s; traffic driving on a road ignores it";
         Int(C::World, "world.explosiontype", "Explosion type", {}, 0, 0, 80, 1, [](Ctx&, Feature&) {});
         Action(C::World, "world.explosion", "Explosion ahead", {"ADD_EXPLOSION", "GET_ENTITY_COORDS", "GET_ENTITY_FORWARD_VECTOR"},

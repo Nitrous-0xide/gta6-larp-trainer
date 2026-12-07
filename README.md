@@ -88,16 +88,21 @@ make -j$(nproc)
 The Makefile uses the vendored ScriptHook VI core, MinHook and Dear ImGui minimal
 source sets. No game files are needed and none are included.
 
-## Crash fix
+## Crash fixes
 
-The upstream trainer moved the player with direct `SET_ENTITY_COORDS` calls. Two calls in
-free roam were followed by an access violation inside the title. This build:
+Two separate crashes were found in the 2026-12-07 logs:
 
-- routes every player/vehicle teleport through `START_PLAYER_TELEPORT` with the verified
-  `(1,1,1,0,0,1)` flags;
-- adds a 500 ms teleport re-entry guard;
-- marks no-clip **Blocked** by default, because it still needs per-frame direct
-  coordinate writes.
+1. **Direct teleport.** The upstream trainer moved the player with direct
+   `SET_ENTITY_COORDS` calls. Two calls in free roam were followed by an access violation
+   inside the title. This build routes every player/vehicle teleport through
+   `START_PLAYER_TELEPORT` with the verified `(1,1,1,0,0,1)` flags, adds a 500 ms
+   re-entry guard, and marks no-clip **Blocked** by default.
+2. **Killing mission pedestrians.** `World → Kill nearby pedestrians` called
+   `SET_ENTITY_HEALTH` on every ped in range. In the intro scene those are mission
+   characters, and selecting it crashed the title at once. The nearby actions
+   (kill/stop/delete/explode/launch) now skip peds and vehicles flagged
+   `IS_ENTITY_A_MISSION_ENTITY`, and the kill/stop actions also skip players. They log
+   how many mission entities they skipped.
 
 ## Changes from upstream ScriptHook VI
 
