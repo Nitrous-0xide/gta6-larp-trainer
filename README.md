@@ -19,6 +19,7 @@ Story mode / offline only. The host's online guard still applies.
 - `Spawn` — story characters, peds, vehicles, objects, model lists
 - `Teleport` — engine-streamed waypoint/step/slot/X-Y-Z teleports
 - `Time`, `Weather`, `World`, `Misc` — clock, weather, density, nearby actions, free camera
+  - `World → Protect nearby peds (anti-crash)` — workaround for the pedestrian-death fault
 
 ### CHEATS page
 
@@ -88,6 +89,23 @@ make -j$(nproc)
 
 The Makefile uses the vendored ScriptHook VI core, MinHook and Dear ImGui minimal
 source sets. No game files are needed and none are included.
+
+## Pedestrian-death crash (larp/title bug)
+
+The 20:08 crash on 2026-12-07 had the player at full health in a Tailgater S, not using a
+teleport or a model change; it faulted at the same `0x108B418` (“read 0x220”) address as
+the earlier `Kill nearby pedestrians` crashes. This build crashes in the title's
+pedestrian death/ragdoll cleanup whenever **any** pedestrian dies — including one hit by
+a car during normal driving.
+
+Workaround: `World → Protect nearby peds (anti-crash)` (experimental). It holds every ped
+within 80 m invincible, so they cannot enter the death path. Switch it off for a mission
+that requires a particular ped to die. It cannot protect against a death caused by the
+game's own mission script, and it won't help if the fault is in ragdoll rather than death.
+
+Every menu activation is now logged as `trainer: feature <id>` before it runs, so the
+last line in `shvi.log` before a crash names the feature even after the 60-key keyboard
+log stops.
 
 ## Skipping the prologue / checkpoints
 

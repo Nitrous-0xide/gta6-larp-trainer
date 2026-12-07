@@ -341,6 +341,9 @@ public:
 
     // Runs an action, or applies a toggle/value that the menu just changed.
     bool Activate(Feature& f) {
+        // One line per menu choice, independent of the 60-key keyboard log: the last line before a
+        // crash names the feature that was selected.
+        Log("trainer: feature " + f.id);
         if (!Usable(f)) {
             Log(f.blocked ? "blocked: " + f.label + " (" + f.blocked + ")"
                 : f.available ? "locked (experimental natives are off): " + f.label
@@ -406,7 +409,7 @@ public:
             {C::Teleport, "Saved positions", {"tp.slot", "tp.save", "tp.load"}},
             {C::Teleport, "Coordinates", {"tp.x", "tp.y", "tp.z", "tp.fill", "tp.go", "tp.streamed", "tp.streamedstop"}},
             {C::World, "Population", {"world.traffic", "world.holdtraffic", "world.peds", "world.holdpeds", "world.holdambient",
-                                      "world.flee", "world.nocops", "world.notrains", "world.noboats"}},
+                                      "world.flee", "world.nocops", "world.notrains", "world.noboats", "world.protectpeds"}},
             {C::World, "Nearby", {"world.radius", "world.cleararea", "world.killpeds", "world.freezepeds", "world.deletepeds",
                                   "world.deletevehicles", "world.explodevehicles", "world.repairvehicles", "world.launchvehicles",
                                   "world.stopfires"}},
@@ -2380,6 +2383,16 @@ private:
                [](Ctx&, Feature& f) { A::SET_RANDOM_TRAINS(!f.on); });
         Toggle(C::World, "world.noboats", "No random boats", {"SET_RANDOM_BOATS"}, Hold::Interval,
                [](Ctx&, Feature& f) { A::SET_RANDOM_BOATS(!f.on); });
+        // This build/larp crashes in the title's ped-death cleanup (0x108B418, "read 0x220") whenever
+        // a pedestrian dies, including a car hit. Holding every nearby ped invincible keeps them out
+        // of that path. Experimental: it also protects mission peds, so switch it off for a mission
+        // that needs one to die.
+        Toggle(C::World, "world.protectpeds", "Protect nearby peds (anti-crash)", {"SET_ENTITY_INVINCIBLE", "GET_ENTITY_COORDS"},
+               Hold::Interval, [this](Ctx& c, Feature& f) {
+                   if (!f.on) return;
+                   for (const Ref& p : Nearby(c, SHVI_ENTITY_PED, 80.0f, true)) A::SET_ENTITY_INVINCIBLE(p, true);
+               })
+            .guess = true;
 
         // ============================================================ MISC
         Float(C::Misc, "misc.camshake", "Camera shake", {"SET_GAMEPLAY_CAM_SHAKE_AMPLITUDE"}, 0.0f, 0.0f, 5.0f, 0.25f,
