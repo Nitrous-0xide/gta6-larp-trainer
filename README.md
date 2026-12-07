@@ -11,7 +11,8 @@ Story mode / offline only. The host's online guard still applies.
 
 **F4** opens the menu.
 
-- `Player` — health, armour/vitals, invincibility, wanted level, abilities, movement
+- `Player` — health, armour/vitals, invincibility, wanted level, abilities, movement,
+  **Play as Mandy / Vicky** (spawns the cutscene ped and hands the player over to it)
 - `Cheats` — one-click unlock, weapons, ammo, health, cash, damage-proof, wanted
 - `Weapons` — 46 listed weapons, ammo types, collections, infinite clip
 - `Vehicle` — repair, handling, lights, doors, personal vehicle
@@ -87,6 +88,14 @@ make -j$(nproc)
 
 The Makefile uses the vendored ScriptHook VI core, MinHook and Dear ImGui minimal
 source sets. No game files are needed and none are included.
+
+## Play as Mandy / Vicky
+
+`Player → Appearance → Play as Mandy (cs_mandy)` and `Play as Vicky (cs_vicki)` now work.
+They spawn the requested cutscene ped next to the player and call the title's own
+player-becomes function, then the camera/control follow the new ped. This is the
+mechanism MandyMenu uses; the old `SET_PLAYER_MODEL` call only queued a change for the
+next ped creation and did nothing at runtime.
 
 ## Crash fixes
 

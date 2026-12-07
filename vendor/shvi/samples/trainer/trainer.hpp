@@ -330,6 +330,7 @@ public:
         }
         if (settings.showStatus) UpdateStatus();
         CheckSpawnWatch();
+        StepBecomeModel();
         StepRetry();
         StepOwnerWork();
         StepFrameHolds();
@@ -805,6 +806,46 @@ private:
             Notify("Player model: " + M(model));
         } else Log("trainer: model did not load: " + M(model));
         invoke<void>(EngineHash("SET_MODEL_AS_NO_LONGER_NEEDED"), model);
+    }
+
+    // MandyMenu's working "become Mandy": spawn a cs_mandy ped, then hand the
+    // player over to it with the title's own player-becomes function. The
+    // SET_PLAYER_MODEL native only queues a request for the next ped creation,
+    // which is why the old action did nothing. RVAs are the same Xbox 1.0.2.1
+    // build the rest of this trainer targets.
+    static constexpr std::uintptr_t kPlayerInfoRva = 0x5506990;
+    static constexpr std::uintptr_t kPlayerBecomesRva = 0x284A940;
+    static constexpr std::uintptr_t kScriptLockRva = 0xAAD44E0;
+    static constexpr std::uintptr_t kLockRva = 0x4B40;
+    static constexpr std::uintptr_t kUnlockRva = 0x4D9DAB0;
+    using PlayerInfoFn = void* (*)();
+    using PlayerBecomesFn = bool (*)(void*, void*, unsigned char, unsigned char, unsigned char);
+    using LockFn = void (*)(void*);
+    bool BecomePed(const Ref& other) {
+        const shvi_api* a = shvi::api();
+        if (!a || !SHVI_API_HAS(a, image_base) || !a->image_base) {
+            Log("trainer: become ped needs the image_base host API");
+            return false;
+        }
+        void* otherPtr = shvi::entity_ptr(other);
+        if (!otherPtr) {
+            Log("trainer: become ped: the spawned ped has no engine pointer");
+            return false;
+        }
+        const auto base = reinterpret_cast<std::uintptr_t>(a->image_base());
+        auto info = reinterpret_cast<PlayerInfoFn>(base + kPlayerInfoRva)();
+        if (!info) {
+            Log("trainer: become ped: PLAYER_INFO returned null");
+            return false;
+        }
+        auto lock = reinterpret_cast<LockFn>(base + kLockRva);
+        auto unlock = reinterpret_cast<LockFn>(base + kUnlockRva);
+        auto becomes = reinterpret_cast<PlayerBecomesFn>(base + kPlayerBecomesRva);
+        lock(reinterpret_cast<void*>(base + kScriptLockRva));
+        const unsigned char ok = becomes(info, otherPtr, 0, 0, 0);
+        unlock(reinterpret_cast<void*>(base + kScriptLockRva));
+        Log(ok ? "trainer: the player became the spawned ped" : "trainer: player-becomes returned false");
+        return ok != 0;
     }
     // Free camera (VI-Patch "Freecam" writes the camera frame from a code hook; this is a script camera instead).
     // Look and move come from the game's own controls, W/S (the no-clip keys) also move. The player is frozen.
@@ -1577,9 +1618,22 @@ private:
                                               std::tuple{"player.lucia", "Play as Lucia (player_story000_00)", "player_story000_00"}}) {
             const ModelKey key = ModelKeyOf(name);
             Action(C::Player, id, label,
-                   {"SET_PLAYER_MODEL", "GET_PLAYER_INDEX", "REQUEST_MODEL", "HAS_MODEL_LOADED", "IS_MODEL_VALID", "SET_MODEL_AS_NO_LONGER_NEEDED"},
-                   [this, key](Ctx&, Feature&) { SetPlayerModel(key); }).guess = true;
+                   {"SET_PLAYER_MODEL", "GET_PLAYER_INDEX", "REQUEST_MODEL", "HAS_MODEL_LOADED", "IS_MODEL_VALID", "SET_MODEL_AS_NO_LONGER_NEEDED",
+                    "VI_CREATE_PED_ASYNC"},
+                   [this, key, name](Ctx&, Feature&) {
+                       // SET_PLAYER_MODEL only queues a change for the next ped creation and was a no-op
+                       // in game. Mandy/Vicky use MandyMenu's route: spawn the ped, then take the player
+                       // over with the title's player-becomes function.
+                       if (std::strcmp(name, "player_story000_00") == 0) SetPlayerModel(key);
+                       else StartBecomeModel(name);
+                   }).guess = true;
         }
+        // Confirmed in game on 2026-12-07: cs_mandy and cs_vicki spawned and the player became them
+        // (the log's "the player became the spawned ped"). Marking them checked lifts the experimental
+        // gate so the two actions work with default settings.
+        for (const char* id : {"player.mandy", "player.vicky"})
+            if (Feature* f = Find(id))
+                f->checked = "2026-12-07: spawned the model and took the player over with the title's player-becomes";
 
         Toggle(C::Player, "player.breath", "Unlimited breath underwater", {"SET_PED_MAX_TIME_UNDERWATER", "SET_PED_MAX_TIME_IN_WATER"}, Hold::Interval,
                [](Ctx& c, Feature& f) {
@@ -2647,6 +2701,39 @@ private:
     static constexpr int kFillClipRounds = 999;  // the engine keeps what the clip holds
     struct Noclip { bool on = false; bool moved = false; bool vehicle = false; Ref entity{}; Vec3 want{}; float lift = 0.0f; };
     Noclip noclip_;
+    // Spawn-then-become state for the Mandy/Vicky actions.
+    bool becomePending_ = false;
+    Ref becomePrevious_{};
+    ModelKey becomeModel_ = 0;
+    std::uint32_t becomeSince_ = 0;
+    void StartBecomeModel(const char* name) {
+        if (becomePending_) {
+            Log("trainer: a model takeover is already being prepared");
+            return;
+        }
+        becomePrevious_ = lastSpawned_;
+        becomeModel_ = ModelKeyOf(name);
+        becomeSince_ = ctx_.nowMs;
+        if (!becomeModel_ || !SpawnNearby("spawn.ped", name)) {
+            Log(std::string("trainer: cannot spawn ") + name);
+            return;
+        }
+        becomePending_ = true;
+        Log(std::string("trainer: spawning ") + name + " to become; waiting for it to appear");
+    }
+    void StepBecomeModel() {
+        if (!becomePending_) return;
+        if (ctx_.nowMs - becomeSince_ > 30000) {
+            becomePending_ = false;
+            Log("trainer: become model timed out waiting for the spawned ped");
+            return;
+        }
+        const Ref made = LastSpawned();
+        if (!Valid(made) || Same(made, becomePrevious_)) return;
+        if (ModelOf(made) != becomeModel_) return;  // another spawn finished first
+        becomePending_ = false;
+        BecomePed(made);
+    }
     float launchSpeed_ = 0.0f;
     float launchZ_ = 0.0f;
     decltype(Ctx::nowMs) launchLastMs_ = 0;

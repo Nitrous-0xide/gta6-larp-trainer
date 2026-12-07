@@ -191,6 +191,7 @@ void ApiLog(const char* m) { SHVI_LOG("[plugin] %s", m ? m : "(null)"); }
 const char* ApiGameName() { return g ? g->gameName.c_str() : ""; }
 std::uint32_t ApiGameBuild() { return g && g->profile ? g->profile->Build() : 0; }
 int ApiIsBlocked() { return g && g->guard.Latched() ? 1 : 0; }
+void* ApiImageBase() { return g && g->host.exe ? reinterpret_cast<void*>(g->host.exe) : nullptr; }
 
 int ApiScriptRegister(void* module, shvi_script_fn fn, void* user) {
     if (!g || !fn) return SHVI_E_INVALID_ARG;
@@ -480,6 +481,7 @@ const shvi_api g_api = {
     ApiScriptContextEnter, ApiScriptContextLeave,                              // 1.9
     ApiScriptNativeTask, ApiScriptTaskIsCompleted,                             // 1.9
     ApiScriptOwnerTick,                                                        // 1.10
+    ApiImageBase,                                                              // 1.11
 };
 
 // ------------------------------------------------------------------ startup

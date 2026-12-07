@@ -6,6 +6,9 @@ of its sample trainer.
 - **ScriptHook VI** — GPL-3.0-or-later, upstream commit `ef2041e`
   (`https://github.com/modpapi/scripthook-vi`). The vendored files under `vendor/shvi/`
   are that project's core, SDK and trainer, with the changes listed in `README.md`.
+- **MandyMenu** — GPL-3.0-or-later (`https://github.com/tsuremen2/MandyMenu`). The
+  `PLAYER_BECOMES` / `PLAYER_INFO` RVAs and the spawn-then-take-over sequence for
+  Mandy/Vicky come from its `crates/victory-hle/src/modules/spawn.rs`.
 - **MinHook** — MIT, v1.3.4 (`vendor/minhook/`).
 - **Dear ImGui** — MIT, v1.93.0 (`vendor/imgui/`).
 

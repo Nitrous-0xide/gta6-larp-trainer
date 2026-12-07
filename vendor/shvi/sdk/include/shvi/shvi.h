@@ -59,7 +59,7 @@ extern "C" {
 #endif
 
 #define SHVI_ABI_MAJOR 1
-#define SHVI_ABI_MINOR 10
+#define SHVI_ABI_MINOR 11
 
 #define SHVI_OK               0
 #define SHVI_E_INVALID_ARG   -1
@@ -265,6 +265,12 @@ typedef struct shvi_api {
        SHVI_OK (it can take a second or two). Script callbacks only.
        Check SHVI_API_HAS(api, script_owner_tick). */
     int       (*script_owner_tick)(void);
+    /* --- ABI 1.11 ------------------------------------------------------ */
+    /* The mapped title image's base address, for a plugin that needs the
+       build-specific RVAs the profile resolved (a plugin's own game logic
+       patch). NULL before the title is mapped. Any thread.
+       Check SHVI_API_HAS(api, image_base). */
+    void*     (*image_base)(void);
 } shvi_api;
 
 /* Plugin entry points (exported by the plugin with these exact C names). */
