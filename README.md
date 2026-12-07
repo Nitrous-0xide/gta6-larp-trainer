@@ -90,6 +90,14 @@ make -j$(nproc)
 The Makefile uses the vendored ScriptHook VI core, MinHook and Dear ImGui minimal
 source sets. No game files are needed and none are included.
 
+## Freeze on “Enter nearest vehicle” — fixed
+
+`Vehicle → Enter nearest vehicle` used to call `SET_PED_INTO_VEHICLE` on a vehicle up to 80 m
+away. If that vehicle was still streaming, the title stopped producing frames (20:36 run:
+no frame for 60 s, 108 threads, zero GPU lists). It now issues `TASK_ENTER_VEHICLE`, so the
+ped walks to the vehicle and the game handles entry; it no longer warps into an unready
+entity.
+
 ## Pedestrian-death crash — fixed in the core
 
 The 20:08 crash had the player at full health in a Tailgater S; it was the title's

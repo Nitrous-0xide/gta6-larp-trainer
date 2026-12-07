@@ -1852,10 +1852,14 @@ private:
             if (!c.inVehicle) return;
             for (int t = 0; t < 8; ++t) A::SET_VEHICLE_TYRE_BURST(c.veh, t, true, 1000.0f);
         });
-        Action(C::Vehicle, "veh.warpnearest", "Enter nearest vehicle", {"SET_PED_INTO_VEHICLE", "GET_ENTITY_COORDS"},
+        // SET_PED_INTO_VEHICLE warps the ped into the vehicle. When the nearest vehicle was still
+        // streaming (or 80 m away) that call hung the title on 2026-12-07: no frame for minutes.
+        // A task lets the game walk the ped to it and fails gracefully if it cannot be entered.
+        Action(C::Vehicle, "veh.warpnearest", "Enter nearest vehicle", {"TASK_ENTER_VEHICLE", "GET_ENTITY_COORDS"},
                [](Ctx& c, Feature&) {
+                   if (c.inVehicle) return;
                    auto v = Nearby(c, SHVI_ENTITY_VEHICLE, 80.0f, true);
-                   if (!v.empty()) A::SET_PED_INTO_VEHICLE(c.ped, v.front(), -1);
+                   if (!v.empty()) A::TASK_ENTER_VEHICLE(c.ped, v.front(), -1, -1, 1.0f, 1);
                });
         Action(C::Vehicle, "veh.explode", "Explode", {"EXPLODE_VEHICLE"}, [none](Ctx& c, Feature&) {
             if (c.inVehicle) A::EXPLODE_VEHICLE(c.veh, true, false, none);
