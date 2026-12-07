@@ -97,12 +97,15 @@ Two separate crashes were found in the 2026-12-07 logs:
    inside the title. This build routes every player/vehicle teleport through
    `START_PLAYER_TELEPORT` with the verified `(1,1,1,0,0,1)` flags, adds a 500 ms
    re-entry guard, and marks no-clip **Blocked** by default.
-2. **Killing mission pedestrians.** `World → Kill nearby pedestrians` called
+2. **Killing pedestrians.** `World → Kill nearby pedestrians` called
    `SET_ENTITY_HEALTH` on every ped in range. In the intro scene those are mission
-   characters, and selecting it crashed the title at once. The nearby actions
-   (kill/stop/delete/explode/launch) now skip peds and vehicles flagged
-   `IS_ENTITY_A_MISSION_ENTITY`, and the kill/stop actions also skip players. They log
-   how many mission entities they skipped.
+   characters, and selecting it crashed the title at once. Skipping mission entities was
+   not enough: a later run killed 2 ambient peds, skipped 70 mission/player peds, and the
+   title still crashed five seconds later. `SET_ENTITY_HEALTH` on another ped is the
+   unstable call in this build, so the action is now **Blocked** with that reason. Use a
+   weapon or `Explosion ahead` instead.
+   The other nearby actions (stop/delete/explode/launch) skip mission entities and
+   players, and log how many they skipped.
 
 ## Changes from upstream ScriptHook VI
 

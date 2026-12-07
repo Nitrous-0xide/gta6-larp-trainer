@@ -2242,6 +2242,12 @@ private:
                    std::snprintf(b, sizeof(b), "trainer: killed %d ambient pedestrians, skipped %d mission/player", killed, skipped);
                    Log(b);
                });
+        // The mission filter worked (2 ambient killed, 70 mission peds skipped on 2026-12-07) but the
+        // title still crashed five seconds after the second kill. SET_ENTITY_HEALTH on another ped is the
+        // unstable call in this build, so the action is disabled with a reason instead of being left in
+        // the menu as a trap.
+        if (Feature* f = Find("world.killpeds"))
+            f->blocked = "SET_ENTITY_HEALTH on other peds crashes this build (2026-12-07); use your gun or Explosion ahead";
         // Deleting takes the address of a 16-byte reference and clears it (0x144AB70F0). The player's own
         // vehicle was not removed in run 55; these work on the entities around the player instead.
         // Run 56: the vehicles stayed and the ped delete faulted 56 times and ended the game. Both came from calling
