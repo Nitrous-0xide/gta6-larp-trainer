@@ -89,6 +89,19 @@ make -j$(nproc)
 The Makefile uses the vendored ScriptHook VI core, MinHook and Dear ImGui minimal
 source sets. No game files are needed and none are included.
 
+## Skipping the prologue / checkpoints
+
+GTA VI 1.0.2.1 has **no native or flag to skip the prologue or an entire mission**. The
+only forward skip the game offers is **Skip Checkpoint**, and only on the mission-failure
+screen. The trainer now gives you that screen on demand:
+
+- `Player → Story → Fail mission (then choose Skip Checkpoint)`
+
+It switches off every invincibility/health-hold toggle first, kills the player, and shows
+the fail screen. Choose **Skip Checkpoint** there. Repeat per prologue section. This is
+faster than replaying the section, but it is not a one-click whole-prologue skip — the
+game doesn’t expose one.
+
 ## Play as Mandy / Vicky
 
 `Player → Appearance → Play as Mandy (cs_mandy)` and `Play as Vicky (cs_vicki)` now work.

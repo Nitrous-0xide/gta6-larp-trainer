@@ -384,7 +384,7 @@ public:
             {C::Player, "Movement", {"player.moverate", "player.fastrun", "player.autowalk", "player.jump", "player.launch", "player.freeze",
                                      "player.nogravity", "player.nocollision"}},
             {C::Player, "Appearance", {"player.invisible", "player.alpha", "player.model", "player.mandy", "player.vicky", "player.lucia", "player.sweat", "player.clean", "player.extinguish"}},
-            {C::Player, "Story", {"player.bringsecond", "player.switchchar", "player.stoptasks"}},
+            {C::Player, "Story", {"player.bringsecond", "player.switchchar", "player.stoptasks", "player.skipfail"}},
             {C::Weapons, "Ammo", {"weapon.infclip", "weapon.refill", "weapon.autorefill", "weapon.fillclip", "weapon.ammotype",
                                   "weapon.setammo", "weapon.removeammo"}},
             {C::Weapons, "Weapons", {"weapon.collection", "weapon.bestcollection", "weapon.equip", "weapon.givecount", "weapon.give",
@@ -1589,6 +1589,19 @@ private:
                [](Ctx& c, Feature&) { A::CLEAR_PED_TASKS_IMMEDIATELY(c.ped, false, false); }).guess = true;
         Action(C::Player, "player.suicide", "Suicide", {"SET_ENTITY_HEALTH"},
                [none](Ctx& c, Feature&) { A::SET_ENTITY_HEALTH(c.ped, 0, none, false, false); });
+        // GTA VI has no prologue or mission-skip native. Its only forward skip is Skip Checkpoint on
+        // the failure screen; this action produces that screen deliberately, with every invincibility
+        // toggle turned off first. The player then picks Skip Checkpoint.
+        Action(C::Player, "player.skipfail", "Fail mission (then choose Skip Checkpoint)",
+               {"SET_ENTITY_HEALTH", "SET_ENTITY_INVINCIBLE", "SET_ENTITY_PROOFS"}, [this, none](Ctx& c, Feature&) {
+                   for (const char* id : {"player.god", "cheat.god", "player.proofs", "cheat.proofs", "player.autoheal", "player.keepvitals"})
+                       if (Feature* f = Find(id)) f->on = false;
+                   A::SET_ENTITY_INVINCIBLE(c.ped, false);
+                   A::SET_ENTITY_PROOFS(c.ped, 0, false);
+                   A::SET_ENTITY_HEALTH(c.ped, 0, none, false, false);
+                   Log("trainer: mission fail requested; choose Skip Checkpoint on the failure screen");
+                   Notify("Fail screen: choose Skip Checkpoint");
+               });
 
         Action(C::Player, "player.launch", "Launch upwards (on foot; the fall can hurt)", {"SET_ENTITY_COORDS", "GET_ENTITY_COORDS"},
                [this](Ctx& c, Feature&) {
