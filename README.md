@@ -1,0 +1,121 @@
+# GTA VI larp trainer
+
+A Linux/Proton build of **ScriptHook VI** and a mod-menu trainer for **GTA VI story
+mode** (Xbox Series build `1.0.2.1`, running under the **larp** VIctory fork). It adds a
+one-click **CHEATS** page and replaces the unsafe direct-coordinate teleport with the
+game's streamed teleport.
+
+Story mode / offline only. The host's online guard still applies.
+
+## Features
+
+**F4** opens the menu.
+
+- `Player` — health, armour/vitals, invincibility, wanted level, abilities, movement
+- `Cheats` — one-click unlock, weapons, ammo, health, cash, damage-proof, wanted
+- `Weapons` — 46 listed weapons, ammo types, collections, infinite clip
+- `Vehicle` — repair, handling, lights, doors, personal vehicle
+- `Spawn` — story characters, peds, vehicles, objects, model lists
+- `Teleport` — engine-streamed waypoint/step/slot/X-Y-Z teleports
+- `Time`, `Weather`, `World`, `Misc` — clock, weather, density, nearby actions, free camera
+
+### CHEATS page
+
+| Item | What it does |
+|---|---|
+| `UNLOCK EVERYTHING` | 46 weapons, full ammo, max health, carried cash, clear wanted |
+| Unlock all weapons | requests every listed weapon through the pinned script task |
+| Fill all ammo / Infinite ammo | refills every ammo type / no reload |
+| Max health (200) | raises the ped maximum and heals |
+| Max health + vitals | also restores every `VI_*_PED_VITAL` the ped has |
+| Invincible / Damage-proof | `SET_ENTITY_INVINCIBLE` / all proof bits |
+| Carried cash | `+$10k`, `+$50k`, custom (capped to the u16 field) |
+| Clear wanted level | clears the wanted level |
+
+**Cash is carried cash, not the story wallet.** The 1.0.2.1 native table exposes
+`SET_PED_MONEY` only; it writes a 16-bit carried-cash/loot component. There is no
+story-wallet native in this build, so the buttons are labelled honestly.
+
+**Armour is one of the six `VI_*_PED_VITAL` pools and is often `-1` in free roam.** If
+all six read `-1`, use Invincible or Damage-proof instead.
+
+## Controls
+
+| Key | Action |
+|---|---|
+| F4 | open / close |
+| ↑ ↓ / Numpad 8 2 | move |
+| ← → / Numpad 4 6 | change value |
+| Enter / Numpad 5 | select |
+| Backspace / Numpad 0 | back |
+
+## Install
+
+Build output:
+
+```
+dist/shvi_core.dll
+dist/trainer.asi
+```
+
+Copy them into the larp package:
+
+```
+LARP=~/Downloads/larplinux/Larp ./deploy.sh
+```
+
+The installed layout is:
+
+```
+<Larp>/mods/shvi_core.dll
+<Larp>/mods/plugins/trainer.asi
+<Larp>/mods/natives/1794606036.json
+```
+
+`shvi_core.dll` starts itself from `DllMain` because larp only calls `LoadLibraryW` on
+mods. It waits for larp to map `game_scarlett_master.exe`, then loads the plugin and
+installs the tick, keyboard hook and D3D12/DXGI overlay. The log is
+`<Larp>/mods/shvi.log`.
+
+## Build
+
+Requires `clang++`, `clang` and a MinGW-w64 sysroot (the `x86_64-w64-mingw32` target):
+
+```sh
+make -j$(nproc)
+```
+
+The Makefile uses the vendored ScriptHook VI core, MinHook and Dear ImGui minimal
+source sets. No game files are needed and none are included.
+
+## Crash fix
+
+The upstream trainer moved the player with direct `SET_ENTITY_COORDS` calls. Two calls in
+free roam were followed by an access violation inside the title. This build:
+
+- routes every player/vehicle teleport through `START_PLAYER_TELEPORT` with the verified
+  `(1,1,1,0,0,1)` flags;
+- adds a 500 ms teleport re-entry guard;
+- marks no-clip **Blocked** by default, because it still needs per-frame direct
+  coordinate writes.
+
+## Changes from upstream ScriptHook VI
+
+- `src/larp_entry.cpp`: a `DllMain` that starts `shvi_core_start()` for larp.
+- MinGW portability: wide `ifstream` paths use `.c_str()`, `<share.h>` is included for
+  `_wfsopen`, and `json.h` stores object members through `unique_ptr` (libstdc++ cannot
+  instantiate `pair<string, Value>` inside `Value`).
+- `samples/trainer/trainer.hpp`: the `CHEATS` category and actions, checked gates for the
+  weapon/ammo path, teleport hardening, no-clip blocked.
+- Cross-build Makefile and deploy script.
+
+## Credits
+
+- [ScriptHook VI](https://github.com/modpapi/scripthook-vi) by modpapi and contributors
+  (GPL-3.0-or-later), upstream commit `ef2041e`.
+- [MinHook](https://github.com/TsudaKageyu/minhook) (MIT).
+- [Dear ImGui](https://github.com/ocornut/imgui) (MIT).
+- larp / VIctory community builds.
+
+No proprietary game files are included. Rockstar Games and Take-Two Interactive do not
+endorse this project.

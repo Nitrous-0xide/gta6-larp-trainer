@@ -1,0 +1,7 @@
+build/
+dist/
+*.o
+*.dll
+*.asi
+trainer_cmd.txt
+trainer_autorun.txt
