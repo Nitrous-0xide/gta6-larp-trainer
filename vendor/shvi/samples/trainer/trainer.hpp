@@ -1962,16 +1962,19 @@ private:
         { Feature& vf = Action(C::Spawn, "spawn.vehicle", "Spawn vehicle: listed model", {"VI_CREATE_VEHICLE_ASYNC", "GET_ENTITY_COORDS", "GET_ENTITY_FORWARD_VECTOR", "GET_ENTITY_HEADING"},
                [this](Ctx& c, Feature&) { SpawnVehicle(c, SelectedModel()); });
           vf.scriptCall = true; vf.checked = kVehicleChecked; }
-        { Feature& vf = Action(C::Spawn, "spawn.vehiclecopy", "Spawn vehicle: same model as mine or nearest",
-               {"VI_CREATE_VEHICLE_ASYNC", "GET_ENTITY_MODEL", "GET_ENTITY_COORDS", "GET_ENTITY_FORWARD_VECTOR", "GET_ENTITY_HEADING"},
+        { Feature& vf = Action(C::Spawn, "spawn.vehiclecopy", "Spawn vehicle: copy nearest non-mission vehicle",
+               {"VI_CREATE_VEHICLE_ASYNC", "GET_ENTITY_MODEL", "GET_ENTITY_COORDS", "GET_ENTITY_FORWARD_VECTOR", "GET_ENTITY_HEADING",
+                "IS_ENTITY_A_MISSION_ENTITY"},
                [this](Ctx& c, Feature&) {
-                   Ref src = c.veh;
-                   if (!c.inVehicle) {
-                       auto v = Nearby(c, SHVI_ENTITY_VEHICLE, 100.0f, true);
-                       if (!v.empty()) src = v.front();
+                   // Never copy the car the player is in: that made a duplicate of Jason's personal
+                   // Carbonizzare, and the 21:18 run stalled with both alive. Mission vehicles are
+                   // skipped too, so a story car is not duplicated.
+                   Ref src{};
+                   for (const Ref& v : Nearby(c, SHVI_ENTITY_VEHICLE, 100.0f, true)) {
+                       if (!A::IS_ENTITY_A_MISSION_ENTITY(v)) { src = v; break; }
                    }
                    if (Valid(src)) SpawnVehicle(c, ModelOf(src));
-                   else Log("trainer: no vehicle to copy");
+                   else Log("trainer: no non-mission vehicle nearby to copy");
                });
           vf.scriptCall = true; vf.checked = kVehicleChecked; }
         Action(C::Spawn, "spawn.collectvehicles", "Add nearby vehicle models to the list", {"GET_ENTITY_MODEL", "GET_ENTITY_COORDS"},

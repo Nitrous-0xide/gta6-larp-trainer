@@ -98,6 +98,11 @@ no frame for 60 s, 108 threads, zero GPU lists). It now issues `TASK_ENTER_VEHIC
 ped walks to the vehicle and the game handles entry; it no longer warps into an unready
 entity.
 
+`Spawn → Spawn vehicle: copy nearest non-mission vehicle` also no longer copies the car
+the player is sitting in. The 21:18 run had a duplicate of Jason's personal Carbonizzare
+(the log showed “2 entities of model carbonizzare, was 1”) and stalled shortly after; the
+action now skips the player's current vehicle and mission vehicles.
+
 ## Pedestrian-death crash — fixed in the core
 
 The 20:08 crash had the player at full health in a Tailgater S; it was the title's
