@@ -90,22 +90,27 @@ make -j$(nproc)
 The Makefile uses the vendored ScriptHook VI core, MinHook and Dear ImGui minimal
 source sets. No game files are needed and none are included.
 
-## Pedestrian-death crash (larp/title bug)
+## Pedestrian-death crash — fixed in the core
 
-The 20:08 crash on 2026-12-07 had the player at full health in a Tailgater S, not using a
-teleport or a model change; it faulted at the same `0x108B418` (“read 0x220”) address as
-the earlier `Kill nearby pedestrians` crashes. This build crashes in the title's
-pedestrian death/ragdoll cleanup whenever **any** pedestrian dies — including one hit by
-a car during normal driving.
+The 20:08 crash had the player at full health in a Tailgater S; it was the title's
+pedestrian death path, not a menu feature. The root cause was a **null global lookup
+table** at RVA `0x99A2F70`. The death code dereferences it at two sites:
 
-Workaround: `World → Protect nearby peds (anti-crash)` (experimental). It holds every ped
-within 80 m invincible, so they cannot enter the death path. Switch it off for a mission
-that requires a particular ped to die. It cannot protect against a death caused by the
-game's own mission script, and it won't help if the fault is in ragdoll rather than death.
+- `0x108B418` — `movzx edx, word [rax+0x220]`, `rax = 0`
+- `0x2D7F777` — `mov esi, [r12+rax*4+0x228]`, `r12 = 0`
 
-Every menu activation is now logged as `trainer: feature <id>` before it runs, so the
-last line in `shvi.log` before a crash names the feature even after the 60-key keyboard
-log stops.
+Guarding one function just moved the crash to the other site. The core now:
+
+- installs a zeroed lookup table at `0x99A2F70` when the pointer is null, so every lookup
+  reads as “not found” instead of faulting;
+- keeps a MinHook null guard on the first lookup as a second line of defence.
+
+Verified in game on 2026-12-07: `Kill nearby pedestrians` killed 13 ambient peds and the
+game kept running. `World → Protect nearby peds (anti-crash)` is still there as an
+optional extra, but it is no longer needed for normal play.
+
+Every menu activation is logged as `trainer: feature <id>` before it runs, so any future
+crash log names the feature even after the 60-key keyboard log stops.
 
 ## Skipping the prologue / checkpoints
 
